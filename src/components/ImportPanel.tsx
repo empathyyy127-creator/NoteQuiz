@@ -1,21 +1,23 @@
 import { useRef, useState } from 'react'
 import type { Bank } from '../types'
-import { MAX_BYTES, parseBank } from '../markdown'
+import { BankParseError, MAX_BYTES, parseBank } from '../markdown'
 import sample from '../sample.md?raw'
 
-export default function ImportPanel({ onImport, hasBank }: { onImport: (bank: Bank) => void; hasBank: boolean }) {
+export default function ImportPanel({ onImport }: { onImport: (bank: Bank) => void }) {
   const [source, setSource] = useState('')
   const [error, setError] = useState('')
+  const [issue, setIssue] = useState<BankParseError | null>(null)
+  const editor = useRef<HTMLTextAreaElement>(null)
   const [fileStatus, setFileStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
   function importSource(input: string) {
-    try { onImport(parseBank(input)); setError(''); setFileStatus(''); setSource('') }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not import the question bank.') }
+    try { onImport(parseBank(input)); setError(''); setFileStatus(''); setIssue(null); setSource(''); setIssue(null) }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not import the question bank.'); setIssue(e instanceof BankParseError ? e : null) }
   }
   async function openFile(file: File | undefined) {
     if (!file) return
-    setError(''); setFileStatus('')
+    setError(''); setFileStatus(''); setIssue(null)
     if (!/\.(md|txt|markdown)$/i.test(file.name)) { setError('Choose an .md or .txt file.'); return }
     if (file.size > MAX_BYTES) { setError('The file must be no larger than 512 KiB.'); return }
     setBusy(true)
@@ -32,15 +34,23 @@ export default function ImportPanel({ onImport, hasBank }: { onImport: (bank: Ba
       <div><p className="eyebrow">IMPORT</p><h2 id="import-title">Import bank</h2></div>
       <button className="button secondary" disabled={busy} onClick={() => importSource(sample)}>Load sample bank</button>
     </div>
-    <p className="muted mt-2 text-sm">{hasBank ? 'Importing replaces the current bank but keeps your mistakes.' : 'Paste Markdown or choose an .md or .txt file.'}</p>
+    <p className="muted mt-2 text-sm">Paste Markdown or choose an .md or .txt file. Imports add a bank without replacing the others.</p>
     <label className="sr-only" htmlFor="bank-source">Markdown question bank</label>
-    <textarea className="input mt-4 font-mono text-sm" id="bank-source" rows={7} value={source} disabled={busy}
+    <textarea ref={editor} aria-invalid={!!error} aria-describedby={error ? "import-error" : undefined} className="input mt-4 font-mono text-sm" id="bank-source" rows={7} value={source} disabled={busy}
       placeholder={'## [Single] Your first question\nA. First option\nB. Second option\nAnswer: A'}
-      onChange={e => { setSource(e.target.value); setError(''); setFileStatus('') }} />
+      onChange={e => { setSource(e.target.value); setError(''); setFileStatus(''); setIssue(null) }} />
     <input ref={upload} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden onChange={e => {
       const f=e.target.files?.[0]; e.target.value=''; void openFile(f)
     }}/>
-    {error && <p className="error mt-2" role="alert">{error}</p>}
+    {error && <div className="error mt-2" id="import-error"><p role="alert">{error}</p>
+      {issue && <button className="button secondary compact mt-2" onClick={() => {
+        const field=editor.current
+        if(!field) return
+        const lines=field.value.split('\n')
+        const start=lines.slice(0,issue.line-1).reduce((n,line)=>n+line.length+1,0)
+        field.focus(); field.setSelectionRange(start,start+(lines[issue.line-1]?.length??0))
+      }}>Select line {issue.line}</button>}
+    </div>}
     {fileStatus && <p className="muted mt-2 text-sm" role="status">{fileStatus}</p>}
     <div className="mt-4 flex flex-wrap items-center gap-2">
       <button className="button primary" disabled={busy || !source.trim()} onClick={() => importSource(source)}>Import bank</button>

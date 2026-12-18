@@ -19,9 +19,36 @@ function QuestionCard({ q, grade, onGrade, next, last, canMaster, master }: {
     if (q.kind === 'single') { setPicked([label]); onGrade(checkSelection(q,[label])); return }
     setPicked(prev => prev.includes(label) ? prev.filter(x => x !== label) : [...prev,label])
   }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target=e.target instanceof Element ? e.target : null
+      const interactive=target?.closest('button,a,summary,[role=button]')
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
+          target?.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]')) return
+      const key=e.key.toLowerCase()
+      if (key==='m' && canMaster) { e.preventDefault(); master(); return }
+      if (key==='enter' && !interactive) {
+        if (locked) { e.preventDefault(); next() }
+        else if (q.kind==='multiple' && picked.length) { e.preventDefault(); onGrade(checkSelection(q,picked)) }
+        else if (q.kind==='card' && !revealed) { e.preventDefault(); setRevealed(true) }
+        return
+      }
+      if (!locked && q.kind!=='card' && /^[1-9]$/.test(key)) {
+        const option=q.options[Number(key)-1]
+        if (option) { e.preventDefault(); pick(option.label) }
+      }
+    }
+    window.addEventListener('keydown',onKey)
+    return ()=>window.removeEventListener('keydown',onKey)
+  })
   return <section aria-labelledby="question-title" className="panel p-5 sm:p-8">
     <p className="eyebrow">{labels[q.kind]}</p>
     <h1 ref={heading} tabIndex={-1} id="question-title" className="mt-2 outline-none break-words">{q.prompt}</h1>
+    <p className="muted mt-2 text-xs">
+      {locked ? (canMaster ? 'Enter: next · M: mark mastered' : 'Enter: next') :
+        q.kind==='card' ? 'Enter: reveal answer when not typing' :
+        q.kind==='multiple' ? '1–9: toggle choices · Enter: check' : '1–9: choose an answer'}
+    </p>
     {q.kind === 'card' ? <>
       {!locked && !revealed && <>
         <label htmlFor="own-answer" className="muted mt-5 block text-sm">Try recalling the answer first. You can write it here if you like.</label>
