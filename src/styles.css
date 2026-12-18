@@ -50,3 +50,5 @@ footer.topbar { border-bottom:0; border-top:1px solid var(--line); }
 .bad,.error { color:var(--bad); background:var(--bad-bg); border-color:var(--bad-line); }
 .empty { color:var(--muted); }
 progress { height:.5rem; accent-color:var(--accent); }
+
+.bank-select { min-height: 2.75rem; }

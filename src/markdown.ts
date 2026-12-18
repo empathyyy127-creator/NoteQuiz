@@ -1,5 +1,11 @@
 import type { Bank, Kind, Option, Question } from './types'
 
+export class BankParseError extends Error {
+  constructor(public readonly line: number, message: string) {
+    super('Line ' + line + ': ' + message)
+    this.name = 'BankParseError'
+  }
+}
 export const MAX_BYTES = 512 * 1024
 const exportLabel: Record<Kind,string> = { single:'Single', multiple:'Multiple', card:'Card' }
 const header = /^##\s+\[(Single|Multiple|Card|单选|多选|简答|记忆卡片)\]\s+(.+)$/i
@@ -12,19 +18,19 @@ export function parseBank(input: string): Bank {
   let current: { kind: Kind; prompt: string; line: number; options: Option[]; answer: string[]; notes: string[]; field: 'options' | 'answer' | 'notes' } | undefined
   const questions: Question[] = []
   const ids = new Set<string>()
-  const fail = (n: number, message: string): never => { throw new Error('Line ' + n + ': ' + message) }
+  const fail = (n: number, message: string): never => { throw new BankParseError(n, message) }
   function finish() {
     if (!current) return
     const { line, kind, prompt, options, answer, notes } = current
     const ref = answer.join('\n').trim()
-    if (!ref) fail(line, 'Missing or empty Answer: field.')
+    if (!ref) fail(line, 'Add a non-empty Answer: field (for example, Answer: A for single choice).')
     let keys: string[] = []
     if (kind !== 'card') {
       if (options.length < 2) fail(line, 'Choice questions need at least two options.')
       keys = ref.toUpperCase().split(/[,，、\s]+/).filter(Boolean).sort()
-      if (!keys.length || new Set(keys).size !== keys.length || keys.some(k => !options.some(o => o.label === k))) fail(line, 'Answer must use valid option letters without duplicates.')
+      if (!keys.length || new Set(keys).size !== keys.length || keys.some(k => !options.some(o => o.label === k))) fail(line, 'Use distinct letters from the options above, such as A or A,C.')
       if (kind === 'single' && keys.length !== 1) fail(line, 'A single-choice question needs exactly one correct option.')
-      if (kind === 'multiple' && keys.length < 2) fail(line, 'A multiple-choice question needs at least two correct options.')
+      if (kind === 'multiple' && keys.length < 2) fail(line, 'List at least two correct options (for example, Answer: A,C), or use [Single] for one.')
     }
     const reference = kind === 'card' ? ref : ''
     const id = JSON.stringify([kind, prompt, [...options].sort((a,b) => a.label.localeCompare(b.label)), keys, reference])
@@ -69,7 +75,7 @@ export function parseBank(input: string): Bank {
     if (!line) return
     const opt = /^([A-Z])[.、]\s*(.+)$/.exec(line)
     if (!opt || c.kind === 'card') return fail(n, c.kind === 'card' ? 'Cards do not have options. Put Answer: under the question.' : 'Write options like A. Option text.')
-    if (c.options.some(o => o.label === opt[1])) fail(n,'Duplicate option letter.')
+    if (c.options.some(o => o.label === opt[1])) fail(n,'Give every option a different letter, such as A. Text and B. Text.')
     c.options.push({ label:opt[1], text:opt[2].trim() })
   })
   finish()
