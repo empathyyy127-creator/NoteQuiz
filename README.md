@@ -73,9 +73,18 @@ Explanation: For example, deleting the same resource twice leaves it deleted.
 - Existing Chinese-format banks remain compatible. See the supported labels in [the parser](src/markdown.ts).
 - Import up to 1,000 questions and 512 KiB per bank. Invalid imports leave your previous bank unchanged.
 
+## Keyboard shortcuts
+
+- **1–9:** select a single-choice answer or toggle an option in a multiple-choice question.
+- **Enter:** check a multiple-choice answer, reveal a card, or advance after grading. When a button or link has focus, Enter activates that control normally.
+- **M:** mark a correctly answered question as mastered during mistake review.
+- Shortcuts do not intercept typing in inputs or text areas.
+
 ## Where your data lives
 
-NoteQuiz uses browser `localStorage`. It saves your active bank, mistakes, theme, and graded round progress. Unconfirmed selections and short-answer drafts are not saved. Import replaces the active bank but keeps your mistakes. Only one round is saved at a time. Changing browser or origin does not carry over your data; clearing site data deletes it. Keep the original Markdown and export important mistakes before changing browsers. Use one tab at a time; this version does not merge changes across tabs.
+NoteQuiz uses browser \`localStorage\`. Each bank keeps its own graded round progress, and mistake review has a separate round. Imports add to your library rather than replacing other banks. Reopening an identical import reuses its existing bank. Removing a bank removes its round, but keeps questions already in Mistakes. Unconfirmed selections and drafts are not saved.
+
+On the same browser and origin, v0.2 reads your existing v0.1 bank, progress, mistakes, and theme. The old save is not overwritten. Different browsers or origins do not share data, and clearing site data deletes it. Keep original Markdown and export important mistakes. Use one tab at a time; this version does not merge edits across tabs.
 
 ## Tech stack
 
@@ -88,7 +97,7 @@ These are proposed milestones, not release commitments.
 | Version | Scope |
 | --- | --- |
 | **v0.1 · Available** | Import, practice, mistake review, Markdown export, and basic line-numbered import errors. |
-| **v0.2 · Planned** | Manage multiple banks, improve error suggestions, and add keyboard shortcuts for choosing answers, moving to the next question, and marking mastery. |
+| **v0.2 · Available** | Multiple banks with separate progress, actionable import errors, and practice shortcuts. |
 | **v0.3 · Planned** | KaTeX math rendering and code highlighting. |
 | **v0.4 · Planned** | Anki-friendly CSV/TSV export and a static deployment guide for GitHub Pages and Vercel. |
 
