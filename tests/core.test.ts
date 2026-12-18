@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { checkSelection, parseBank, toMarkdown } from '../src/markdown'
+import { BankParseError, checkSelection, parseBank, toMarkdown } from '../src/markdown'
 import { advanceRound, gradeRound, score, startRound } from '../src/session'
-import { KEY, loadData, recordMiss, removeMiss, saveData } from '../src/storage'
+import { KEY, LEGACY_KEY, addBank, currentBank, loadData, recordMiss, removeBank, removeMiss, saveData, selectBank, updateRound } from '../src/storage'
 
 const raw = readFileSync(new URL('../src/sample.md', import.meta.url),'utf8')
 const sample = parseBank(raw)
@@ -55,7 +55,8 @@ test('判题不可重复，按已答题计分，最后一题能结束', () => {
 test('持久化保留进度和主题，损坏与配额异常可处理', () => {
   const values = new Map<string,string>()
   const s = { getItem:(key:string) => values.get(key) ?? null, setItem:(key:string,v:string) => { values.set(key,v) } }
-  const data = { bank:sample, misses: recordMiss([],sample.questions[0]), theme:'dark' as const, round:gradeRound(startRound('bank','测试',sample.questions),false) }
+  const seeded = addBank(loadData('dark',s).data,sample).data
+  const data = updateRound({...seeded,misses:recordMiss([],sample.questions[0])},gradeRound(startRound('bank','Test',sample.questions),false))
   assert.equal(saveData(data,s),'')
   assert.deepEqual(loadData('light',s).data,data)
   s.setItem(KEY,'{"data":{"bank":3}}')
@@ -68,4 +69,36 @@ test('English samples and exports stay in English; legacy Chinese banks still pa
   assert.match(toMarkdown(sample), /## \[Card\].*\nAnswer:/)
   assert.equal(parseBank('## [简答] 什么是回忆？\n答案: 在不看资料时回想。').questions[0].kind, 'card')
   assert.equal(parseBank('## [card] Recall\nanswer: From memory.').questions[0].reference, 'From memory.')
+})
+
+test('v0.1 migration preserves the bank, mistakes, theme and resumable progress without erasing legacy data', () => {
+  const legacyRound = gradeRound(startRound('bank',sample.title,sample.questions),false)
+  const legacy = JSON.stringify({ version:1, data:{bank:sample, misses:recordMiss([],sample.questions[0]),theme:'dark',round:legacyRound} })
+  const values = new Map([[LEGACY_KEY,legacy]])
+  const storage = {getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{ values.set(k,v) }}
+  const migrated=loadData('light',storage)
+  assert.equal(migrated.migrated,true)
+  assert.deepEqual(currentBank(migrated.data)?.round,legacyRound)
+  assert.equal(migrated.data.theme,'dark')
+  assert.equal(migrated.data.misses.length,1)
+  assert.equal(saveData(migrated.data,storage),'')
+  assert.equal(values.get(LEGACY_KEY),legacy)
+  assert.equal(loadData('light',storage).migrated,false)
+})
+test('banks retain separate rounds and removing a bank keeps shared mistakes', () => {
+  let d=addBank(loadData('light',{getItem:()=>null}).data,sample).data
+  const first=d.activeBankId!
+  const round=gradeRound(startRound('bank','One',sample.questions),true)
+  d=updateRound({...d,misses:recordMiss([],sample.questions[0])},round)
+  const other=parseBank('# Other bank\n## [Card] A second prompt\nAnswer: Second answer')
+  d=addBank(d,other).data
+  assert.equal(currentBank(d)?.round,null)
+  d=updateRound(d,gradeRound(startRound('bank','Two',other.questions),false))
+  assert.deepEqual(currentBank(selectBank(d,first))?.round,round)
+  assert.equal(addBank(d,other).reused,true)
+  assert.equal(removeBank(d,first).misses.length,1)
+})
+test('import feedback carries the line number for an actionable error', () => {
+  assert.throws(()=>parseBank('# Broken\n## [Single] A prompt\nA. One\nB. Two'),(err:unknown)=>
+    err instanceof BankParseError && err.line===2 && err.message.includes('Answer: A'))
 })
